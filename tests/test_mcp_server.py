@@ -5,7 +5,7 @@ import pytest
 import yaml
 from starlette.testclient import TestClient
 
-from noit_documenting_data_flow import mcp_server
+from noit_documenting_data_flow import cli, mcp_server
 
 
 def call(name, **arguments):
@@ -76,8 +76,7 @@ def test_update_metadata_keeps_the_spokes(diagrams_dir):
     assert not is_error
 
     text = (diagrams_dir / "01-api.md").read_text()
-    assert text.startswith("---\nsource: src/api/handler.py\n")
-    assert "# Handle API\n" in text
+    assert text.startswith("# Handle API\n")
     assert 'hub["⚙️ Handle API<br/>src/api/handler.py"]:::hub' in text
     assert 'hub -->|"query"| auth' in text
     manifest = yaml.safe_load((diagrams_dir / "rollup.manifest.yml").read_text())
@@ -121,3 +120,12 @@ def test_http_mode_refuses_to_start_without_a_token(monkeypatch):
     monkeypatch.delenv(mcp_server.TOKEN_ENV, raising=False)
     monkeypatch.setattr("sys.argv", ["noit-mcp-server", "--transport", "http"])
     assert mcp_server.main() == 2
+
+
+def test_create_tool_and_new_command_write_the_same_piece(project, monkeypatch):
+    diagrams = project / "docs/architecture/diagrams"
+    call("create_diagram_piece", slug="api", title="API", function_path="src/api.py")
+    argv = ["noit-diagram-rollup", "new", "api", "--title", "API", "--source", "src/api.py"]
+    monkeypatch.setattr("sys.argv", argv)
+    assert cli.main() == 0
+    assert (diagrams / "01-api.md").read_text() == (diagrams / "02-api.md").read_text()

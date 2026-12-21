@@ -64,9 +64,9 @@ pip install "noit-documenting-data-flow[docs]"
 noit-diagram-rollup init
 
 # Add your first diagram piece
-cp docs/architecture/diagrams/00-template.md docs/architecture/diagrams/01-my-api.md
-# Edit 01-my-api.md with your function's data flow, then register it:
-# add the file to .pages and to rollup.manifest.yml (file + group)
+noit-diagram-rollup new my-api --title "My API" --source src/api.py
+# Creates 01-my-api.md and registers it. Now fill in its inputs, dependencies and outputs
+# (00-template.md shows a complete example)
 
 # Preview (dry-run to a temp dir), then write the live viewer
 noit-diagram-rollup build
@@ -263,6 +263,7 @@ noit-diagram-rollup --help
 
 Commands:
   init              Initialize diagram structure in current project
+  new               Create a numbered piece and register it (--title, --source, --group)
   build             Build viewer + overview (dry-run by default)
   validate          Validate all pieces have valid mermaid + required fields
   audit             Audit pieces for drift vs source code (Docs Sync Score)
