@@ -10,7 +10,10 @@ import re
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 MERMAID_RE = re.compile(r"```mermaid\s*\n(.*?)\n```", re.DOTALL)
+FRONT_MATTER_RE = re.compile(r"\A---[ \t]*\n(.*?)^---[ \t]*\n\s*", re.DOTALL | re.MULTILINE)
 
 
 def derive_id(stem: str) -> str:
@@ -19,9 +22,36 @@ def derive_id(stem: str) -> str:
     return slug if slug[:1].isalpha() else "d" + slug
 
 
-def parse_piece(path: Path) -> dict[str, str]:
-    """Extract {title, desc, mermaid} from a diagram piece Markdown file."""
-    text = path.read_text(encoding="utf-8")
+def validate_meta(meta: Any) -> dict[str, Any]:
+    """Check a piece's front matter: source, issues, milestone, project (all optional)."""
+    if not isinstance(meta, dict):
+        raise ValueError("Front matter must be a list of 'name: value' lines")  # noqa: TRY004 — callers report ValueError
+    issues = meta.get("issues") or []
+    if not isinstance(issues, list) or not all(type(i) is int for i in issues):
+        raise ValueError(f"Front matter 'issues' must be a list of numbers, got {issues!r}")
+    if not isinstance(meta.get("source") or "", str):
+        raise ValueError(f"Front matter 'source' must be a file path, got {meta['source']!r}")  # noqa: TRY004
+    for key in ("milestone", "project"):
+        if isinstance(meta.get(key), (list, dict)):
+            raise ValueError(f"Front matter '{key}' must be a single value")  # noqa: TRY004
+    return meta
+
+
+def split_front_matter(text: str) -> tuple[dict[str, Any], str]:
+    """Split a piece into its front matter (empty if it has none) and the Markdown after it."""
+    m = FRONT_MATTER_RE.match(text)
+    if not m:
+        return {}, text
+    try:
+        meta = yaml.safe_load(m.group(1))
+    except yaml.YAMLError as e:
+        raise ValueError(f"Front matter is not valid YAML: {e}") from e
+    return validate_meta(meta or {}), text[m.end() :]
+
+
+def parse_piece(path: Path) -> dict[str, Any]:
+    """Extract {title, desc, mermaid, meta} from a diagram piece Markdown file."""
+    meta, text = split_front_matter(path.read_text(encoding="utf-8"))
 
     # Find H1 title
     title = path.stem
@@ -46,7 +76,7 @@ def parse_piece(path: Path) -> dict[str, str]:
     if not m:
         raise ValueError(f"No ```mermaid block found in {path.name}")
 
-    return {"title": title, "desc": desc, "mermaid": m.group(1).strip()}
+    return {"title": title, "desc": desc, "mermaid": m.group(1).strip(), "meta": meta}
 
 
 def render_nav(groups: list[dict[str, Any]]) -> str:
@@ -61,7 +91,16 @@ def render_nav(groups: list[dict[str, Any]]) -> str:
     return "\n".join(buttons)
 
 
-def render_section(did: str, group_id: str, badge: str, index: int, piece: dict[str, str]) -> str:
+def render_meta(meta: dict[str, Any]) -> str:
+    """Issue and milestone badges, or nothing when the piece is not linked to any."""
+    badges = [f'<span class="meta-badge">#{issue}</span>' for issue in meta.get("issues") or []]
+    if meta.get("milestone"):
+        milestone = html.escape(str(meta["milestone"]))
+        badges.append(f'<span class="meta-badge milestone">{milestone}</span>')
+    return f'\n        <div class="section-meta">{"".join(badges)}</div>' if badges else ""
+
+
+def render_section(did: str, group_id: str, badge: str, index: int, piece: dict[str, Any]) -> str:
     title = html.escape(f"{index}. {piece['title']}")
     desc = html.escape(piece["desc"] or piece["title"])
     badge_label = html.escape(badge.capitalize())
@@ -72,7 +111,7 @@ def render_section(did: str, group_id: str, badge: str, index: int, piece: dict[
             <h2>{title}</h2>
             <span class="badge badge-{badge}">{badge_label}</span>
         </div>
-        <div class="section-desc">{desc}</div>
+        <div class="section-desc">{desc}</div>{render_meta(piece["meta"])}
         <div class="diagram-viewport" id="viewport-{did}">
             <div class="zoom-help" id="help-{did}">Scroll to zoom &bull; Drag to pan &bull; Double-click to reset</div>
             <div class="zoom-badge" id="badge-{did}">100%</div>

@@ -15,6 +15,7 @@ def _args(**over):
         "diagrams_dir": "docs/architecture/diagrams",
         "manifest": None,
         "json": False,
+        "base": None,
         "fail_under": 0,
     }
     base.update(over)
