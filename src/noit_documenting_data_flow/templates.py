@@ -1,10 +1,10 @@
-"""Compatibility wrapper that exposes built-in templates as module constants."""
+"""Built-in templates, loaded from the files in _templates/."""
 
 from __future__ import annotations
 
 from importlib.resources import files
 
-_TEMPLATE_ROOT = files("noit_documenting_data_flow._templates")
+_TEMPLATE_ROOT = files("noit_documenting_data_flow") / "_templates"
 
 
 def _read_template(name: str) -> str:

@@ -46,13 +46,13 @@ def test_build_viewer_from_the_init_template(diagrams_dir):
 
 def test_build_mermaid_uses_the_shared_core():
     graph = build_mermaid(
-        'My Function',
-        'src/service_runner.py',
-        [{'id': 'in1', 'label': 'Input', 'description': 'HTTP payload'}],
-        [{'id': 'svc', 'label': 'Auth API', 'type': 'extSvc'}],
-        [{'id': 'out1', 'label': 'Output', 'description': 'Response'}],
+        "My Function",
+        "src/service_runner.py",
+        [{"id": "in1", "label": "Input", "description": "HTTP payload"}],
+        [{"id": "svc", "label": "Auth API", "type": "extSvc"}],
+        [{"id": "out1", "label": "Output", "description": "Response"}],
     )
 
     assert 'hub["⚙️ My Function<br/>src/service_runner.py"]:::hub' in graph
     assert 'hub -->|"query"| svc' in graph
-    assert 'classDef output' in graph
+    assert "classDef output" in graph

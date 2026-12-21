@@ -3,8 +3,10 @@
  * (pan/zoom/fullscreen). Loaded via extra_javascript in mkdocs.yml.
  * Built by NOit (https://noit2.com)
  */
+
 (function () {
   'use strict';
+
   function waitForMermaid() {
     return new Promise((resolve) => {
       if (window.mermaid && typeof mermaid.run === 'function') {
@@ -20,6 +22,7 @@
       }
     });
   }
+
   function loadPanZoom() {
     return new Promise((resolve, reject) => {
       if (window.svgPanZoom) {
@@ -33,11 +36,14 @@
       document.head.appendChild(script);
     });
   }
+
   async function initPanZoom(svgEl, container) {
     const svgPanZoom = await loadPanZoom();
+
     svgEl.removeAttribute('style');
     svgEl.setAttribute('width', '100%');
     svgEl.setAttribute('height', '100%');
+
     let controls = container.querySelector('.mermaid-zoom-controls');
     if (!controls) {
       controls = document.createElement('div');
@@ -52,6 +58,7 @@
       container.style.position = 'relative';
       container.appendChild(controls);
     }
+
     let badge = container.querySelector('.mermaid-zoom-badge');
     if (!badge) {
       badge = document.createElement('div');
@@ -59,6 +66,7 @@
       badge.textContent = '100%';
       container.appendChild(badge);
     }
+
     let help = container.querySelector('.mermaid-zoom-help');
     if (!help) {
       help = document.createElement('div');
@@ -66,6 +74,7 @@
       help.textContent = 'Scroll to zoom • Drag to pan • Double-click to reset';
       container.appendChild(help);
     }
+
     const panZoom = svgPanZoom(svgEl, {
       zoomEnabled: true,
       panEnabled: true,
@@ -80,24 +89,31 @@
       beforeZoom: () => updateBadge(badge, panZoom),
       onZoom: () => updateBadge(badge, panZoom)
     });
+
     svgEl.addEventListener('dblclick', (e) => {
       e.preventDefault();
       panZoom.reset();
       setTimeout(() => { panZoom.fit(); panZoom.center(); updateBadge(badge, panZoom); }, 50);
     });
+
     controls.querySelector('.zoom-in').addEventListener('click', () => { panZoom.zoomIn(); updateBadge(badge, panZoom); });
     controls.querySelector('.zoom-out').addEventListener('click', () => { panZoom.zoomOut(); updateBadge(badge, panZoom); });
     controls.querySelector('.zoom-reset').addEventListener('click', () => { panZoom.reset(); setTimeout(() => { panZoom.fit(); panZoom.center(); updateBadge(badge, panZoom); }, 50); });
     controls.querySelector('.zoom-fit').addEventListener('click', () => { panZoom.fit(); panZoom.center(); updateBadge(badge, panZoom); });
+
     controls.querySelector('.zoom-fullscreen').addEventListener('click', () => toggleFullscreen(container, panZoom, badge));
+
     setTimeout(() => { help.style.opacity = '0'; }, 5000);
+
     container._panZoom = panZoom;
   }
+
   function updateBadge(badge, panZoom) {
     if (badge && panZoom) {
       badge.textContent = Math.round(panZoom.getZoom() * 100) + '%';
     }
   }
+
   function toggleFullscreen(container, panZoom, badge) {
     const refit = () => setTimeout(() => {
       if (panZoom) {
@@ -107,12 +123,14 @@
         updateBadge(badge, panZoom);
       }
     }, 200);
+
     if (!document.fullscreenElement) {
       container.requestFullscreen().then(refit).catch(err => console.log('Fullscreen denied', err));
     } else {
       document.exitFullscreen().then(refit);
     }
   }
+
   async function initAll() {
     await waitForMermaid();
     const containers = document.querySelectorAll('.mermaid');
@@ -127,12 +145,15 @@
       }
     }
   }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initAll);
   } else {
     initAll();
   }
+
   document.addEventListener('pjax:end', initAll);
   document.addEventListener('pjax:complete', initAll);
+
   window.initMermaidInteractive = initAll;
 })();
