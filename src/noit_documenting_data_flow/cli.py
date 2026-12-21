@@ -4,6 +4,7 @@ CLI for NOit Documenting Data Flow.
 
 Commands:
   init      Initialize diagram structure in current project
+  new       Create a numbered piece and register it
   build     Build viewer + overview (dry-run by default)
   validate  Validate all pieces have valid mermaid + required fields
 """
@@ -18,9 +19,10 @@ from pathlib import Path
 
 import yaml
 
-from .audit import audit_diagrams
 from . import __version__
+from .audit import audit_diagrams
 from .config import load_config
+from .core import create_piece, load_manifest
 from .generator import build_viewer, parse_piece
 from .templates import (
     DIAGRAM_TEMPLATE,
@@ -32,9 +34,6 @@ from .templates import (
     PAGES_TEMPLATE,
     VIEWER_TEMPLATE,
 )
-
-SCRIPT_DIR = Path(__file__).resolve().parent
-TEMPLATES_DIR = SCRIPT_DIR / "templates"
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -73,10 +72,28 @@ def cmd_init(args: argparse.Namespace) -> int:
     print(MKDOCS_SNIPPET)
 
     print("\n[OK] Initialized! Next steps:")
-    print("  1. Copy 00-template.md to NN-your-function.md")
-    print("  2. Edit the piece (STAR pattern: hub = your function)")
-    print("  3. Add to .pages and rollup.manifest.yml")
-    print("  4. Run: noit-diagram-rollup build --write")
+    print('  1. Run: noit-diagram-rollup new my-api --title "My API" --source src/api.py')
+    print("  2. Edit the piece (STAR pattern: hub = your function), see 00-template.md")
+    print("  3. Run: noit-diagram-rollup build --write")
+    return 0
+
+
+def cmd_new(args: argparse.Namespace) -> int:
+    """Create a piece and register it in the manifest and .pages."""
+    cwd = Path.cwd()
+    diagrams_dir = cwd / load_config(cwd)["diagrams_dir"]
+    if not (diagrams_dir / "rollup.manifest.yml").exists():
+        print(f"[ERROR] Manifest not found: {diagrams_dir / 'rollup.manifest.yml'}")
+        print("   Run 'noit-diagram-rollup init' first")
+        return 1
+
+    groups = [g["id"] for g in load_manifest(diagrams_dir).get("groups") or []]
+    if args.group not in groups:
+        raise ValueError(f"Unknown group '{args.group}'; the manifest has: {', '.join(groups)}")
+
+    path = create_piece(diagrams_dir, args.slug, args.title, args.source, args.group)
+    print(f"[OK] Created {path} and added it to the manifest and .pages")
+    print("   Next: add its inputs, dependencies and outputs (00-template.md shows how)")
     return 0
 
 
@@ -88,18 +105,15 @@ def cmd_build(args: argparse.Namespace) -> int:
     out_html_arg = args.out_html or config["out_html"]
     out_overview_arg = args.out_overview or config["out_overview"]
     manifest_path = Path(args.manifest) if args.manifest else diagrams_dir / "rollup.manifest.yml"
-    template_path = Path(args.template) if args.template else TEMPLATES_DIR / "viewer_template.html"
 
     if not manifest_path.exists():
         print(f"[ERROR] Manifest not found: {manifest_path}")
         print("   Run 'noit-diagram-rollup init' first, or specify --manifest")
         return 1
 
-    if not template_path.exists():
-        # Use built-in template
-        template = VIEWER_TEMPLATE
-    else:
-        template = template_path.read_text(encoding="utf-8")
+    template = VIEWER_TEMPLATE
+    if args.template and Path(args.template).exists():
+        template = Path(args.template).read_text(encoding="utf-8")
 
     try:
         manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
@@ -199,7 +213,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
 def cmd_audit(args: argparse.Namespace) -> int:
     """Audit pieces for drift against the source code they document."""
     cwd = Path.cwd()
-    diagrams_dir = cwd / args.diagrams_dir
+    diagrams_dir = cwd / (args.diagrams_dir or load_config(cwd)["diagrams_dir"])
     manifest_path = Path(args.manifest) if args.manifest else diagrams_dir / "rollup.manifest.yml"
 
     if not manifest_path.exists():
@@ -249,6 +263,14 @@ def main() -> int:
     p_init.add_argument("--force", action="store_true", help="Overwrite existing files")
     p_init.set_defaults(func=cmd_init)
 
+    # new
+    p_new = sub.add_parser("new", help="Create a numbered piece and register it")
+    p_new.add_argument("slug", help="Short file name, e.g. my-api")
+    p_new.add_argument("--title", required=True, help="Human-readable title")
+    p_new.add_argument("--source", required=True, help="Source file it documents, e.g. src/api.py")
+    p_new.add_argument("--group", default="ops", help="Group id from the manifest (default: ops)")
+    p_new.set_defaults(func=cmd_new)
+
     # build
     p_build = sub.add_parser("build", help="Build viewer + overview")
     p_build.add_argument(
@@ -282,12 +304,21 @@ def main() -> int:
     p_val.set_defaults(func=cmd_validate)
 
     # audit
-    p_audit = sub.add_parser("audit", help="Audit pieces for drift vs source code (Docs Sync Score)")
-    p_audit.add_argument("--diagrams-dir", default="docs/architecture/diagrams", help="Diagrams folder")
+    p_audit = sub.add_parser(
+        "audit", help="Audit pieces for drift vs source code (Docs Sync Score)"
+    )
+    p_audit.add_argument(
+        "--diagrams-dir",
+        help="Diagrams folder (default: from noit.yml, else docs/architecture/diagrams)",
+    )
     p_audit.add_argument("--manifest", help="Manifest file")
     p_audit.add_argument("--json", action="store_true", help="Emit machine-readable JSON report")
-    p_audit.add_argument("--fail-under", type=int, default=0,
-                         help="Exit 1 if score is below this value (CI gate; 0 = report-only)")
+    p_audit.add_argument(
+        "--fail-under",
+        type=int,
+        default=0,
+        help="Exit 1 if score is below this value (CI gate; 0 = report-only)",
+    )
     p_audit.set_defaults(func=cmd_audit)
 
     args = parser.parse_args()
@@ -341,7 +372,8 @@ anywhere; the viewer treatment is free. No per-page setup.
    radiate out. Copy it to `NN-your-function.md` and replace the placeholders.
 2. **Style it** per [mermaid-style.md](mermaid-style.md): dark `classDef` palette with explicit
    `color:`, `<br/>` (never `\\n`) for line breaks, the shared edge vocabulary (`-->` `==>` `-.->`).
-3. **Register nav:** add the file to `.pages` (order) and to `rollup.manifest.yml` (group + badge).
+3. **Register nav:** pieces made with `noit-diagram-rollup new <slug> --title ... --source ...` are
+   registered for you. For a piece you add by hand, list it in `.pages` and `rollup.manifest.yml`.
 4. **Roll up:** run the generator (below), preview with `mkdocs serve`, validate with
    `mkdocs build --strict`.
 

@@ -5,7 +5,7 @@ import pytest
 import yaml
 from starlette.testclient import TestClient
 
-from noit_documenting_data_flow import mcp_server
+from noit_documenting_data_flow import cli, mcp_server
 
 
 def call(name, **arguments):
@@ -120,3 +120,12 @@ def test_http_mode_refuses_to_start_without_a_token(monkeypatch):
     monkeypatch.delenv(mcp_server.TOKEN_ENV, raising=False)
     monkeypatch.setattr("sys.argv", ["noit-mcp-server", "--transport", "http"])
     assert mcp_server.main() == 2
+
+
+def test_create_tool_and_new_command_write_the_same_piece(project, monkeypatch):
+    diagrams = project / "docs/architecture/diagrams"
+    call("create_diagram_piece", slug="api", title="API", function_path="src/api.py")
+    argv = ["noit-diagram-rollup", "new", "api", "--title", "API", "--source", "src/api.py"]
+    monkeypatch.setattr("sys.argv", argv)
+    assert cli.main() == 0
+    assert (diagrams / "01-api.md").read_text() == (diagrams / "02-api.md").read_text()
