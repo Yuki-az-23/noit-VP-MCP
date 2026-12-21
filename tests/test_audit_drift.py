@@ -4,6 +4,7 @@ import os
 import subprocess
 import time
 
+import pytest
 from conftest import make_manifest, make_piece
 
 from noit_documenting_data_flow.audit import audit_diagrams, last_change_ts
@@ -124,3 +125,68 @@ def test_audit_ignores_template_even_when_registered(tmp_path):
     assert report.findings == []
     assert report.total_pieces == 1  # template not counted
     assert report.score == 100
+
+
+def _git(repo, *args):
+    who = ["-c", "user.email=t@t", "-c", "user.name=t"]
+    subprocess.run(["git", *who, *args], cwd=repo, check=True, capture_output=True)
+
+
+@pytest.fixture
+def pr(tmp_path):
+    """A repo on a `pr` branch cut from `base`, with one documented source file."""
+    diagrams = tmp_path / "docs" / "architecture" / "diagrams"
+    src = _make_src(tmp_path, age_seconds=0)
+    piece = make_piece(diagrams, "01-handler.md", "src/handler.py")
+    manifest = make_manifest(diagrams, ["01-handler.md"])
+    _git(tmp_path, "init", "-q", "-b", "base")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
+    _git(tmp_path, "checkout", "-qb", "pr")
+
+    def kinds(base="base"):
+        report = audit_diagrams(manifest, diagrams, tmp_path, base)
+        return [f.kind for f in report.findings]
+
+    return tmp_path, src, piece, kinds
+
+
+def test_base_flags_source_changed_without_its_piece(pr):
+    repo, src, piece, kinds = pr
+    assert kinds() == []
+    src.write_text("def f(): return 2\n")
+    assert kinds() == ["stale_pr"]  # uncommitted
+    _git(repo, "commit", "-qam", "change")
+    assert kinds() == ["stale_pr"]  # committed, and reported once
+    piece.write_text(piece.read_text() + "\nUpdated.\n")
+    assert "stale_pr" not in kinds()
+
+
+def test_base_ignores_changes_made_on_the_base_branch(pr):
+    repo, src, _, kinds = pr
+    _git(repo, "checkout", "-q", "base")
+    src.write_text("def f(): return 3\n")
+    _git(repo, "commit", "-qam", "someone else")
+    _git(repo, "checkout", "-q", "pr")
+    assert "stale_pr" not in kinds()
+
+
+def test_base_accepts_a_new_piece_that_is_not_added_yet(pr):
+    repo, src, piece, kinds = pr
+    _git(repo, "rm", "-q", "--cached", str(piece))
+    _git(repo, "commit", "-qm", "untrack")
+    _git(repo, "branch", "-f", "base")
+    src.write_text("def f(): return 2\n")
+    assert "stale_pr" not in kinds()
+
+
+def test_unknown_base_is_an_error_not_a_clean_report(pr):
+    with pytest.raises(ValueError, match="Cannot compare with 'nope'"):
+        pr[3]("nope")
+
+
+def test_front_matter_source_is_used_when_the_hub_has_none(tmp_path):
+    piece = make_piece(tmp_path, "01-a.md", "no path here")
+    piece.write_text("---\nsource: src/gone.py\n---\n" + piece.read_text())
+    report = audit_diagrams(make_manifest(tmp_path, ["01-a.md"]), tmp_path, tmp_path)
+    assert [f.kind for f in report.findings] == ["missing_source"]

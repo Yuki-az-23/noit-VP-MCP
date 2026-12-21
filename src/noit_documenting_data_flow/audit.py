@@ -24,8 +24,9 @@ DEDUCTIONS = {
     "missing_file": 20,  # manifest lists a piece that is not on disk
     "missing_source": 15,  # hub references a source file that is gone
     "stale": 10,  # source changed after the piece was last touched
+    "stale_pr": 10,  # source changed since the base ref while the piece did not
     "unregistered": 10,  # piece on disk but absent from the manifest
-    "no_source_ref": 5,  # hub label has no <br/>source/path line
+    "no_source_ref": 5,  # neither the front matter nor the hub label names a source
 }
 
 
@@ -91,8 +92,28 @@ def last_change_ts(path: Path, repo_root: Path) -> float | None:
     return path.stat().st_mtime if path.exists() else None
 
 
-def audit_diagrams(manifest: dict, diagrams_dir: Path, repo_root: Path) -> AuditReport:
-    """Compare every registered piece against the source file its hub points at."""
+def changed_since(base_ref: str, repo_root: Path) -> set[Path]:
+    """Files changed since the current branch left base_ref, including uncommitted ones."""
+    changed: set[Path] = set()
+    for cmd in (
+        ["git", "diff", "--name-only", "-z", "--relative", "--merge-base", base_ref, "--"],
+        ["git", "ls-files", "-z", "--others", "--exclude-standard"],
+    ):
+        out = subprocess.run(cmd, cwd=repo_root, capture_output=True, text=True, check=False)
+        if out.returncode != 0:
+            raise ValueError(f"Cannot compare with '{base_ref}': {out.stderr.strip()}")
+        changed.update(repo_root / name for name in out.stdout.split("\0") if name)
+    return changed
+
+
+def audit_diagrams(
+    manifest: dict, diagrams_dir: Path, repo_root: Path, base_ref: str | None = None
+) -> AuditReport:
+    """Compare every registered piece against the source file it documents.
+
+    With base_ref, also report pieces left untouched while their source changed since then.
+    """
+    changed = changed_since(base_ref, repo_root) if base_ref else set()
     findings: list[Finding] = []
     # 00-template.md is the scaffold users copy — never audited, never counted.
     entries = [e for e in manifest.get("diagrams", []) if e.get("file") != "00-template.md"]
@@ -110,16 +131,25 @@ def audit_diagrams(manifest: dict, diagrams_dir: Path, repo_root: Path) -> Audit
         except ValueError as e:
             findings.append(Finding("no_source_ref", entry["file"], str(e)))
             continue
-        src = extract_source_path(piece["mermaid"])
+        src = piece["meta"].get("source") or extract_source_path(piece["mermaid"])
         if src is None:
             findings.append(
-                Finding("no_source_ref", entry["file"], "hub label has no <br/>source/path line")
+                Finding(
+                    "no_source_ref", entry["file"], "no source in the front matter or the hub label"
+                )
             )
             continue
         src_path = repo_root / src
         if not src_path.exists():
             findings.append(
                 Finding("missing_source", entry["file"], f"documented source not found: {src}")
+            )
+            continue
+        if src_path in changed and piece_path not in changed:
+            findings.append(
+                Finding(
+                    "stale_pr", entry["file"], f"{src} changed since {base_ref}, this piece did not"
+                )
             )
             continue
         src_ts = last_change_ts(src_path, repo_root)

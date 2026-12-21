@@ -62,6 +62,13 @@ async def list_tools() -> list[Tool]:
                         "type": "string",
                         "description": "Source file path (e.g., 'src/api/handler.py')",
                     },
+                    "issues": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "description": "GitHub issue numbers this diagram is linked to",
+                    },
+                    "milestone": {"type": "string", "description": "Milestone it belongs to"},
+                    "project": {"type": "string", "description": "Project it belongs to"},
                     "group": {
                         "type": "string",
                         "enum": ["infra", "ops", "seq"],
@@ -114,7 +121,8 @@ async def list_tools() -> list[Tool]:
         Tool(
             name="update_diagram_piece",
             description=(
-                "Update an existing diagram piece. title/function_path/group are changed in place. "
+                "Update an existing diagram piece. title/function_path/issues/milestone/project/group "
+                "are changed in place. "
                 "If any of inputs/dependencies/outputs is given, the diagram is rebuilt from the "
                 "given lists, so pass all spokes the piece should keep."
             ),
@@ -127,6 +135,19 @@ async def list_tools() -> list[Tool]:
                     },
                     "title": {"type": "string"},
                     "function_path": {"type": "string"},
+                    "issues": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "description": "GitHub issue numbers this diagram is linked to (empty list removes them)",
+                    },
+                    "milestone": {
+                        "type": "string",
+                        "description": "Milestone it belongs to (empty removes it)",
+                    },
+                    "project": {
+                        "type": "string",
+                        "description": "Project it belongs to (empty removes it)",
+                    },
                     "group": {"type": "string", "enum": ["infra", "ops", "seq"]},
                     "inputs": {
                         "type": "array",
@@ -256,6 +277,7 @@ async def _create_piece(diagrams_dir: Path, args: dict) -> CallToolResult:
         args.get("inputs"),
         args.get("dependencies"),
         args.get("outputs"),
+        {k: args[k] for k in ("issues", "milestone", "project") if k in args},
     )
     return _text(
         f"✅ Created {path.name} in group '{group}'\n   Path: {path}\n   Added to manifest and .pages"

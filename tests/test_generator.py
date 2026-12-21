@@ -1,5 +1,6 @@
 import pytest
 import yaml
+from conftest import make_manifest, make_piece
 
 from noit_documenting_data_flow.core import build_mermaid
 from noit_documenting_data_flow.generator import build_viewer, derive_id, parse_piece
@@ -21,6 +22,7 @@ def test_parse_piece_reads_title_description_and_mermaid(tmp_path):
         "title": "My Title",
         "desc": "What it does.",
         "mermaid": "graph LR\n  a --> b",
+        "meta": {},
     }
 
 
@@ -56,3 +58,32 @@ def test_build_mermaid_uses_the_shared_core():
     assert 'hub["⚙️ My Function<br/>src/service_runner.py"]:::hub' in graph
     assert 'hub -->|"query"| svc' in graph
     assert "classDef output" in graph
+
+
+@pytest.mark.parametrize(
+    "front",
+    [
+        "issues: 12",
+        "issues: ['<script>']",
+        "source: [a.py]",
+        "milestone: {a: b}",
+        "just text",
+        "a: [",
+    ],
+)
+def test_bad_front_matter_is_an_error(tmp_path, front):
+    piece = tmp_path / "01-x.md"
+    piece.write_text(f"---\n{front}\n---\n\n# T\n\n```mermaid\ngraph LR\n```\n")
+    with pytest.raises(ValueError, match="Front matter"):
+        parse_piece(piece)
+
+
+def test_viewer_shows_escaped_issue_and_milestone_badges(tmp_path):
+    path = make_piece(tmp_path, "01-a.md", "src/a.py")
+    path.write_text("---\nissues: [12]\nmilestone: <b>v2\n---\n" + path.read_text())
+    make_piece(tmp_path, "02-b.md", "src/b.py")
+    manifest = make_manifest(tmp_path, ["01-a.md", "02-b.md"])
+    html_out, _ = build_viewer(manifest, tmp_path, VIEWER_TEMPLATE)
+    assert '<span class="meta-badge">#12</span>' in html_out
+    assert '<span class="meta-badge milestone">&lt;b&gt;v2</span>' in html_out
+    assert html_out.count('class="section-meta"') == 1  # nothing for the unlinked piece

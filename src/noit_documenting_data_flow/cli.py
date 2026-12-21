@@ -222,7 +222,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
         return 1
 
     manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
-    report = audit_diagrams(manifest, diagrams_dir, cwd)
+    report = audit_diagrams(manifest, diagrams_dir, cwd, args.base)
 
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
@@ -312,6 +312,9 @@ def main() -> int:
         help="Diagrams folder (default: from noit.yml, else docs/architecture/diagrams)",
     )
     p_audit.add_argument("--manifest", help="Manifest file")
+    p_audit.add_argument(
+        "--base", help="Also report pieces left untouched while their source changed since this ref"
+    )
     p_audit.add_argument("--json", action="store_true", help="Emit machine-readable JSON report")
     p_audit.add_argument(
         "--fail-under",
