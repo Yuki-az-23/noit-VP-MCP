@@ -1,4 +1,5 @@
 """Shared helpers for building throwaway diagram projects in tmp_path."""
+
 from __future__ import annotations
 
 import sys
@@ -9,7 +10,7 @@ import yaml
 
 from noit_documenting_data_flow import cli
 
-PIECE_TMPL = '''# {title}
+PIECE_TMPL = """# {title}
 
 STAR piece for {title}.
 
@@ -19,7 +20,7 @@ graph LR
     in1["📥 Input"]:::input
     in1 --> hub
 ```
-'''
+"""
 
 
 def make_piece(diagrams_dir: Path, name: str, src: str, title: str = "Handler") -> Path:

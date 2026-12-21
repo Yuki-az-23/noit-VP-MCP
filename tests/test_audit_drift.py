@@ -36,7 +36,8 @@ def test_last_change_ts_uses_git_commit_time(tmp_path):
     subprocess.run(["git", "add", "a.py"], cwd=tmp_path, check=True)
     subprocess.run(
         ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "add"],
-        cwd=tmp_path, check=True,
+        cwd=tmp_path,
+        check=True,
     )
     os.utime(f, (1000000, 1000000))  # mtime lies; git commit time should win
     ts = last_change_ts(f, tmp_path)
@@ -65,10 +66,10 @@ def test_audit_flags_missing_source(tmp_path):
 
 def test_audit_flags_stale_piece(tmp_path):
     diagrams = tmp_path / "docs" / "architecture" / "diagrams"
-    src = _make_src(tmp_path, age_seconds=0)          # source touched "now"
+    _make_src(tmp_path, age_seconds=0)  # source touched "now"
     piece = make_piece(diagrams, "01-handler.md", "src/handler.py")
     t = time.time() - 1000
-    os.utime(piece, (t, t))                            # piece is older
+    os.utime(piece, (t, t))  # piece is older
     manifest = make_manifest(diagrams, ["01-handler.md"])
     report = audit_diagrams(manifest, diagrams, tmp_path)
     assert [f.kind for f in report.findings] == ["stale"]

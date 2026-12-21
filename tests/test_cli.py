@@ -57,3 +57,11 @@ def test_invalid_noit_yml_is_reported(project, monkeypatch, capsys):
     (project / "noit.yml").write_text("bogus: 1\n")
     assert run(monkeypatch, "build") == 1
     assert "unknown setting(s) bogus" in capsys.readouterr().out
+
+
+def test_audit_reads_the_diagrams_folder_from_noit_yml(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "noit.yml").write_text("diagrams_dir: arch/diagrams\n")
+    assert run(monkeypatch, "init") == 0
+    assert run(monkeypatch, "audit") == 0
+    assert "Docs Sync Score" in capsys.readouterr().out

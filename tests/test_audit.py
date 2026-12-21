@@ -7,11 +7,11 @@ from noit_documenting_data_flow.audit import (
     extract_source_path,
 )
 
-HUB_MERMAID = '''graph LR
+HUB_MERMAID = """graph LR
     hub["⚙️ handle_request()<br/>src/api/handler.py"]:::hub
     in1["📥 HTTP Request"]:::input
     in1 --> hub
-'''
+"""
 
 
 def test_extract_source_path_from_hub_label():
