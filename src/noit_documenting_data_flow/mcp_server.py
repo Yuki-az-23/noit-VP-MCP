@@ -373,7 +373,9 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> CallToolResult:
     if name == "audit_diagrams":
         return await _audit(diagrams_dir)
 
-    return CallToolResult(content=[TextContent(type="text", text=f"Unknown tool: {name}")], isError=True)
+    return CallToolResult(
+        content=[TextContent(type="text", text=f"Unknown tool: {name}")], isError=True
+    )
 
 
 async def _create_piece(diagrams_dir: Path, args: dict) -> CallToolResult:
