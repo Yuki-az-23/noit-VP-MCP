@@ -1,0 +1,25 @@
+name: "NOit stale diagram check"
+description: "Comment on a pull request that changes code but not the diagram describing it"
+inputs:
+  fail:
+    description: "Set to 'true' to also fail the check when a diagram was left behind"
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install
+      shell: bash
+      run: |
+        python -m venv "$RUNNER_TEMP/noit"
+        "$RUNNER_TEMP/noit/bin/pip" install --quiet "$GITHUB_ACTION_PATH"
+    - name: Check diagrams and comment
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BASE: ${{ github.base_ref }}
+        PR: ${{ github.event.pull_request.number }}
+        FAIL: ${{ inputs.fail }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/pr-comment.sh"

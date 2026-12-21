@@ -1,5 +1,8 @@
 import sys
 
+import pytest
+import yaml
+
 from noit_documenting_data_flow import cli
 
 
@@ -57,3 +60,41 @@ def test_invalid_noit_yml_is_reported(project, monkeypatch, capsys):
     (project / "noit.yml").write_text("bogus: 1\n")
     assert run(monkeypatch, "build") == 1
     assert "unknown setting(s) bogus" in capsys.readouterr().out
+
+
+def test_audit_reads_the_diagrams_folder_from_noit_yml(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "noit.yml").write_text("diagrams_dir: arch/diagrams\n")
+    assert run(monkeypatch, "init") == 0
+    assert run(monkeypatch, "audit") == 0
+    assert "Docs Sync Score" in capsys.readouterr().out
+
+
+def test_new_creates_a_registered_piece(project, monkeypatch):
+    assert run(monkeypatch, "new", "my-api", "--title", "My API", "--source", "src/api.py") == 0
+    diagrams = project / "docs/architecture/diagrams"
+    assert 'hub["⚙️ My API<br/>src/api.py"]' in (diagrams / "01-my-api.md").read_text()
+    manifest = yaml.safe_load((diagrams / "rollup.manifest.yml").read_text())
+    assert manifest["diagrams"][-1] == {"file": "01-my-api.md", "group": "ops"}
+    assert "01-my-api.md" in (diagrams / ".pages").read_text().splitlines()
+    assert run(monkeypatch, "validate") == 0
+    assert run(monkeypatch, "build") == 0
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["../../escape", "--title", "T", "--source", "a/b.py"],
+        ["ok", "--title", "T", "--source", "a/b.py", "--group", "nope"],
+    ],
+)
+def test_new_refuses_bad_input_and_writes_nothing(project, monkeypatch, args):
+    before = sorted(p for p in project.rglob("*"))
+    assert run(monkeypatch, "new", *args) == 1
+    assert sorted(p for p in project.rglob("*")) == before
+
+
+def test_new_before_init_explains_what_to_do(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert run(monkeypatch, "new", "a", "--title", "T", "--source", "a/b.py") == 1
+    assert "init" in capsys.readouterr().out

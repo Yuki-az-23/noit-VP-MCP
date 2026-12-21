@@ -64,9 +64,9 @@ pip install "noit-documenting-data-flow[docs]"
 noit-diagram-rollup init
 
 # Add your first diagram piece
-cp docs/architecture/diagrams/00-template.md docs/architecture/diagrams/01-my-api.md
-# Edit 01-my-api.md with your function's data flow, then register it:
-# add the file to .pages and to rollup.manifest.yml (file + group)
+noit-diagram-rollup new my-api --title "My API" --source src/api.py
+# Creates 01-my-api.md and registers it. Now fill in its inputs, dependencies and outputs
+# (00-template.md shows a complete example)
 
 # Preview (dry-run to a temp dir), then write the live viewer
 noit-diagram-rollup build
@@ -123,13 +123,31 @@ Pieces audited: 6
 |-------|---------|---------|
 | Source exists | `missing_source` | Hub references a file that is gone |
 | Freshness | `stale` | Source committed after the piece was last touched |
+| Pull request | `stale_pr` | With `--base`: source changed in this branch, the piece did not |
 | Registration | `unregistered` | Piece on disk but missing from the manifest |
 | Manifest integrity | `missing_file` | Manifest lists a piece that doesn't exist |
-| Hub format | `no_source_ref` | Hub label has no `<br/>src/path.py` line |
+| Source named | `no_source_ref` | Neither the front matter nor the hub label names a source file |
 
 **Score bands:** 80+ in sync · 50–79 drifting · <50 out of sync.
 Freshness uses git commit times (mtime fallback outside a repo). The hub label's second line
 (`hub["⚙️ name<br/>src/path.py"]`) is what ties a piece to its source — keep it accurate.
+
+### Link a piece to its source, issues and milestone
+
+A piece can start with a front matter block. Every line is optional:
+
+```yaml
+---
+source: src/api/handler.py
+issues: [12, 15]
+milestone: v2.0
+project: Platform
+---
+```
+
+The viewer shows the issues and milestone as badges. When `source` is set, `audit` uses it instead
+of the hub label. Agents set the same fields through `create_diagram_piece` and
+`update_diagram_piece`.
 
 ### Rollout, loop-engineering style
 
@@ -141,6 +159,34 @@ Freshness uses git commit times (mtime fallback outside a repo). The hub label's
    - run: pip install noit-documenting-data-flow
    - run: noit-diagram-rollup audit --fail-under 80
    ```
+
+   On pull requests, add `--base origin/main` to catch code that changed without its diagram. It
+   needs the branch history, so check out with `fetch-depth: 0`.
+
+   Or let pull requests say so themselves. This posts one comment naming each diagram whose source
+   changed while it did not, updates it on every push, and removes it once the diagrams catch up:
+
+   ```yaml
+   # .github/workflows/stale-diagrams.yml
+   name: Stale diagrams
+   on: pull_request
+   permissions:
+     contents: read
+     pull-requests: write
+   jobs:
+     check:
+       runs-on: ubuntu-latest
+       steps:
+         - uses: actions/checkout@v4
+           with:
+             fetch-depth: 0
+         - uses: Yuki-az-23/noit-VP-MCP@main
+           with:
+             fail: false # true also fails the check
+   ```
+
+   Pull requests from forks get a read-only token, so there the list appears in the job summary
+   instead of a comment. Run `noit-diagram-rollup check --base origin/main` to see it locally.
 
 3. **L3 — agent loop:** agents call the `audit_diagrams` MCP tool post-merge, update stale
    pieces, and rebuild the viewer — the docs never rot.
@@ -263,9 +309,11 @@ noit-diagram-rollup --help
 
 Commands:
   init              Initialize diagram structure in current project
+  new               Create a numbered piece and register it (--title, --source, --group)
   build             Build viewer + overview (dry-run by default)
   validate          Validate all pieces have valid mermaid + required fields
   audit             Audit pieces for drift vs source code (Docs Sync Score)
+  check             List diagrams a branch left behind (--base origin/main, --fail)
 
 Options:
   --diagrams-dir PATH     Diagrams folder (default: docs/architecture/diagrams)
