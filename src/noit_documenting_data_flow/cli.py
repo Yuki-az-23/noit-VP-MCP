@@ -20,10 +20,11 @@ from pathlib import Path
 import yaml
 
 from . import __version__
-from .audit import audit_diagrams
+from .audit import audit_diagrams, stale_since
 from .config import load_config
 from .core import create_piece, load_manifest
 from .generator import build_viewer, parse_piece
+from .pr_comment import render_comment
 from .templates import (
     DIAGRAM_TEMPLATE,
     MANIFEST_TEMPLATE,
@@ -248,6 +249,20 @@ def cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_check(args: argparse.Namespace) -> int:
+    """Print a pull request comment naming the diagrams a branch left behind."""
+    cwd = Path.cwd()
+    diagrams_dir = cwd / load_config(cwd)["diagrams_dir"]
+    if not (diagrams_dir / "rollup.manifest.yml").exists():
+        print(f"[ERROR] Manifest not found: {diagrams_dir / 'rollup.manifest.yml'}")
+        print("   Run 'noit-diagram-rollup init' first")
+        return 1
+
+    stale = stale_since(args.base, load_manifest(diagrams_dir), diagrams_dir, cwd)
+    print(render_comment(stale) if stale else "[OK] No diagram was left behind.")
+    return 1 if stale and args.fail else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="noit-diagram-rollup",
@@ -323,6 +338,14 @@ def main() -> int:
         help="Exit 1 if score is below this value (CI gate; 0 = report-only)",
     )
     p_audit.set_defaults(func=cmd_audit)
+
+    # check
+    p_check = sub.add_parser(
+        "check", help="List diagrams whose source changed on this branch while they did not"
+    )
+    p_check.add_argument("--base", required=True, help="Branch to compare with, e.g. origin/main")
+    p_check.add_argument("--fail", action="store_true", help="Exit 1 if any diagram is listed")
+    p_check.set_defaults(func=cmd_check)
 
     args = parser.parse_args()
     try:

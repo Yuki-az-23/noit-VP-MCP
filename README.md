@@ -163,6 +163,31 @@ of the hub label. Agents set the same fields through `create_diagram_piece` and
    On pull requests, add `--base origin/main` to catch code that changed without its diagram. It
    needs the branch history, so check out with `fetch-depth: 0`.
 
+   Or let pull requests say so themselves. This posts one comment naming each diagram whose source
+   changed while it did not, updates it on every push, and removes it once the diagrams catch up:
+
+   ```yaml
+   # .github/workflows/stale-diagrams.yml
+   name: Stale diagrams
+   on: pull_request
+   permissions:
+     contents: read
+     pull-requests: write
+   jobs:
+     check:
+       runs-on: ubuntu-latest
+       steps:
+         - uses: actions/checkout@v4
+           with:
+             fetch-depth: 0
+         - uses: Yuki-az-23/noit-VP-MCP@main
+           with:
+             fail: false # true also fails the check
+   ```
+
+   Pull requests from forks get a read-only token, so there the list appears in the job summary
+   instead of a comment. Run `noit-diagram-rollup check --base origin/main` to see it locally.
+
 3. **L3 — agent loop:** agents call the `audit_diagrams` MCP tool post-merge, update stale
    pieces, and rebuild the viewer — the docs never rot.
 
@@ -288,6 +313,7 @@ Commands:
   build             Build viewer + overview (dry-run by default)
   validate          Validate all pieces have valid mermaid + required fields
   audit             Audit pieces for drift vs source code (Docs Sync Score)
+  check             List diagrams a branch left behind (--base origin/main, --fail)
 
 Options:
   --diagrams-dir PATH     Diagrams folder (default: docs/architecture/diagrams)

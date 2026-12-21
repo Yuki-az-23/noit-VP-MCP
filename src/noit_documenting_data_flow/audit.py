@@ -38,6 +38,15 @@ class Finding:
 
 
 @dataclass
+class StalePiece:
+    file: str
+    path: str
+    source: str
+    source_removed: bool
+    mermaid: str
+
+
+@dataclass
 class AuditReport:
     findings: list[Finding]
     total_pieces: int
@@ -96,7 +105,17 @@ def changed_since(base_ref: str, repo_root: Path) -> set[Path]:
     """Files changed since the current branch left base_ref, including uncommitted ones."""
     changed: set[Path] = set()
     for cmd in (
-        ["git", "diff", "--name-only", "-z", "--relative", "--merge-base", base_ref, "--"],
+        [
+            "git",
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            "--relative",
+            "--merge-base",
+            base_ref,
+            "--",
+        ],
         ["git", "ls-files", "-z", "--others", "--exclude-standard"],
     ):
         out = subprocess.run(cmd, cwd=repo_root, capture_output=True, text=True, check=False)
@@ -106,6 +125,44 @@ def changed_since(base_ref: str, repo_root: Path) -> set[Path]:
     return changed
 
 
+def documented_source(piece: dict) -> str | None:
+    """The source file a piece describes: its front matter first, then its hub label."""
+    return piece["meta"].get("source") or extract_source_path(piece["mermaid"])
+
+
+def _audited_entries(manifest: dict) -> list[dict]:
+    # 00-template.md is the scaffold users copy — never audited, never counted.
+    return [e for e in manifest.get("diagrams") or [] if e.get("file") != "00-template.md"]
+
+
+def stale_since(
+    base_ref: str, manifest: dict, diagrams_dir: Path, repo_root: Path
+) -> list[StalePiece]:
+    """Pieces left untouched while their source changed since the branch left base_ref."""
+    changed = changed_since(base_ref, repo_root)
+    stale = []
+    for entry in _audited_entries(manifest):
+        path = diagrams_dir / entry["file"]
+        if path in changed or not path.exists():
+            continue
+        try:
+            piece = parse_piece(path)
+        except ValueError:
+            continue  # audit and validate report unreadable pieces
+        source = documented_source(piece)
+        if source and repo_root / source in changed:
+            stale.append(
+                StalePiece(
+                    file=entry["file"],
+                    path=path.relative_to(repo_root).as_posix(),
+                    source=source,
+                    source_removed=not (repo_root / source).exists(),
+                    mermaid=piece["mermaid"],
+                )
+            )
+    return stale
+
+
 def audit_diagrams(
     manifest: dict, diagrams_dir: Path, repo_root: Path, base_ref: str | None = None
 ) -> AuditReport:
@@ -113,10 +170,10 @@ def audit_diagrams(
 
     With base_ref, also report pieces left untouched while their source changed since then.
     """
-    changed = changed_since(base_ref, repo_root) if base_ref else set()
+    stale = stale_since(base_ref, manifest, diagrams_dir, repo_root) if base_ref else []
+    stale_files = {s.file for s in stale}
     findings: list[Finding] = []
-    # 00-template.md is the scaffold users copy — never audited, never counted.
-    entries = [e for e in manifest.get("diagrams", []) if e.get("file") != "00-template.md"]
+    entries = _audited_entries(manifest)
     registered = {e["file"] for e in entries}
 
     for entry in entries:
@@ -131,7 +188,7 @@ def audit_diagrams(
         except ValueError as e:
             findings.append(Finding("no_source_ref", entry["file"], str(e)))
             continue
-        src = piece["meta"].get("source") or extract_source_path(piece["mermaid"])
+        src = documented_source(piece)
         if src is None:
             findings.append(
                 Finding(
@@ -145,7 +202,7 @@ def audit_diagrams(
                 Finding("missing_source", entry["file"], f"documented source not found: {src}")
             )
             continue
-        if src_path in changed and piece_path not in changed:
+        if entry["file"] in stale_files:
             findings.append(
                 Finding(
                     "stale_pr", entry["file"], f"{src} changed since {base_ref}, this piece did not"
