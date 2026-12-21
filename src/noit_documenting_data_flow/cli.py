@@ -18,8 +18,8 @@ from pathlib import Path
 
 import yaml
 
-from .audit import audit_diagrams
 from . import __version__
+from .audit import audit_diagrams
 from .config import load_config
 from .generator import build_viewer, parse_piece
 from .templates import (
@@ -199,7 +199,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
 def cmd_audit(args: argparse.Namespace) -> int:
     """Audit pieces for drift against the source code they document."""
     cwd = Path.cwd()
-    diagrams_dir = cwd / args.diagrams_dir
+    diagrams_dir = cwd / (args.diagrams_dir or load_config(cwd)["diagrams_dir"])
     manifest_path = Path(args.manifest) if args.manifest else diagrams_dir / "rollup.manifest.yml"
 
     if not manifest_path.exists():
@@ -282,12 +282,21 @@ def main() -> int:
     p_val.set_defaults(func=cmd_validate)
 
     # audit
-    p_audit = sub.add_parser("audit", help="Audit pieces for drift vs source code (Docs Sync Score)")
-    p_audit.add_argument("--diagrams-dir", default="docs/architecture/diagrams", help="Diagrams folder")
+    p_audit = sub.add_parser(
+        "audit", help="Audit pieces for drift vs source code (Docs Sync Score)"
+    )
+    p_audit.add_argument(
+        "--diagrams-dir",
+        help="Diagrams folder (default: from noit.yml, else docs/architecture/diagrams)",
+    )
     p_audit.add_argument("--manifest", help="Manifest file")
     p_audit.add_argument("--json", action="store_true", help="Emit machine-readable JSON report")
-    p_audit.add_argument("--fail-under", type=int, default=0,
-                         help="Exit 1 if score is below this value (CI gate; 0 = report-only)")
+    p_audit.add_argument(
+        "--fail-under",
+        type=int,
+        default=0,
+        help="Exit 1 if score is below this value (CI gate; 0 = report-only)",
+    )
     p_audit.set_defaults(func=cmd_audit)
 
     args = parser.parse_args()

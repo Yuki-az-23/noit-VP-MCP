@@ -6,6 +6,7 @@ Inspired by loop-engineering's Loop Ready score: one number (10-100) that a huma
 CI gate or an agent loop can act on. Report-only by design (L1); enforcement is
 the caller's choice via --fail-under (L2) or an agent loop (L3).
 """
+
 from __future__ import annotations
 
 import re
@@ -20,11 +21,11 @@ HUB_LABEL_RE = re.compile(r'"([^"]*)"\]\s*:::hub')
 # Points each kind of drift costs. A diagram pointing at deleted code is a lie;
 # a missing manifest line is merely unfinished bookkeeping.
 DEDUCTIONS = {
-    "missing_file": 20,     # manifest lists a piece that is not on disk
-    "missing_source": 15,   # hub references a source file that is gone
-    "stale": 10,            # source changed after the piece was last touched
-    "unregistered": 10,     # piece on disk but absent from the manifest
-    "no_source_ref": 5,     # hub label has no <br/>source/path line
+    "missing_file": 20,  # manifest lists a piece that is not on disk
+    "missing_source": 15,  # hub references a source file that is gone
+    "stale": 10,  # source changed after the piece was last touched
+    "unregistered": 10,  # piece on disk but absent from the manifest
+    "no_source_ref": 5,  # hub label has no <br/>source/path line
 }
 
 
@@ -78,7 +79,10 @@ def last_change_ts(path: Path, repo_root: Path) -> float | None:
         rel = path.relative_to(repo_root)
         out = subprocess.run(
             ["git", "log", "-1", "--format=%ct", "--", str(rel)],
-            cwd=repo_root, capture_output=True, text=True, check=False,
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         if out.returncode == 0 and out.stdout.strip():
             return float(out.stdout.strip())
