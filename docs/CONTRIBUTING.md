@@ -23,8 +23,12 @@ cd vscode-extension && npx tsc -p ./ --noEmit
 ```
 
 Add or update a test for every behaviour change, and reference the issue in the PR (`Fixes #12`)
-so it closes on merge. Architecture documentation lives in `docs/`; diagrams are STAR pieces made
-with this tool.
+so it closes on merge.
+
+Architecture documentation lives in `docs/`. The diagrams in
+[`docs/architecture/diagrams`](architecture/diagrams) are STAR pieces made with this tool. When a
+change alters what goes in or out of a file, update its diagram in the same pull request; a comment
+on the pull request names any that were left behind.
 
 ## Releasing
 

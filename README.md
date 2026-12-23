@@ -37,6 +37,9 @@
 
 **Source of truth = Markdown pieces. Never hand-edit the HTML.**
 
+**See it on real code:** this project documents itself in
+[`docs/architecture/diagrams`](docs/architecture/diagrams).
+
 ## Features
 
 | Feature | Description |

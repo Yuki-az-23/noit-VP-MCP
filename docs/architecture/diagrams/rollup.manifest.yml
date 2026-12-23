@@ -1,0 +1,24 @@
+title: NOit Documenting Data Flow
+subtitle: How this project works, drawn with its own tool
+groups:
+- id: ops
+  label: Diagrams
+  badge: ops
+- id: infra
+  label: Agents, editor and CI
+  badge: infra
+diagrams:
+- file: 01-cli.md
+  group: ops
+- file: 02-create-piece.md
+  group: ops
+- file: 03-build-viewer.md
+  group: ops
+- file: 04-audit.md
+  group: ops
+- file: 05-mcp-server.md
+  group: infra
+- file: 06-pr-comment.md
+  group: infra
+- file: 07-vscode-extension.md
+  group: infra
